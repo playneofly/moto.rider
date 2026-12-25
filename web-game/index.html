@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#090d18"><title>Rider — Web Arcade</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d18;color:#fff;font-family:Inter,system-ui,sans-serif;touch-action:none}canvas{display:block;width:100vw;height:100dvh;touch-action:none}.hud{position:fixed;inset:0;pointer-events:none;padding:calc(env(safe-area-inset-top) + 18px) 20px 20px}.top{display:flex;justify-content:space-between;align-items:flex-start}.logo{font-weight:900;letter-spacing:.18em;font-size:13px;color:#a6f7ff}.score{font-size:clamp(22px,5vw,34px);font-weight:800;text-shadow:0 2px 18px #000}.hint{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 26px);transform:translateX(-50%);white-space:nowrap;color:#c7d4e5;background:#111b2dcc;border:1px solid #ffffff20;border-radius:30px;padding:11px 18px;font-size:12px;letter-spacing:.04em}.overlay{position:fixed;inset:0;display:grid;place-items:center;background:#050914bb;backdrop-filter:blur(10px);padding:24px}.panel{text-align:center;max-width:380px;width:100%;padding:30px 24px;border:1px solid #ffffff20;border-radius:26px;background:linear-gradient(145deg,#17253aee,#0c1424ee);box-shadow:0 25px 80px #0009}.panel h1{margin:0 0 8px;font-size:32px;letter-spacing:.12em}.panel p{color:#b9c9dd;line-height:1.6;font-size:14px}.panel button{pointer-events:auto;border:0;border-radius:999px;padding:15px 34px;background:linear-gradient(90deg,#63f3e5,#73a9ff);color:#06111c;font-weight:900;font-size:14px;letter-spacing:.1em}.hidden{display:none}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="top"><div class="logo">RIDER / WEB ARCADE</div><div class="score" id="score">0000</div></div><div class="hint" id="hint">HOLD ANYWHERE TO RIDE · RELEASE TO COAST</div></div>
+<div class="overlay" id="start"><div class="panel"><h1>RIDER</h1><p>A one-touch arcade ride. Hold the screen to accelerate and release to coast. Keep your wheels on the road and collect energy orbs.</p><button id="play">START RIDE</button></div></div>
+<div class="overlay hidden" id="over"><div class="panel"><h1>RIDE OVER</h1><p id="final">Distance: 0</p><button id="again">RIDE AGAIN</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),scoreEl=document.getElementById('score'),start=document.getElementById('start'),over=document.getElementById('over'),hint=document.getElementById('hint');
+let W=0,H=0,dpr=1,active=false,holding=false,last=0,dist=0,speed=0,cam=0,orbCount=0,shake=0;
+let bike={x:150,y:0,vy:0,angle:0,angular:0,grounded:false};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=Math.floor(W*dpr);canvas.height=Math.floor(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);bike.x=W*.27;}
+addEventListener('resize',resize);resize();
+function ground(x){const wx=x+cam;return H*.73+Math.sin(wx*.003)*H*.055+Math.sin(wx*.008+1.4)*H*.018+Math.sin(wx*.0011)*H*.035;}
+function startGame(){dist=0;speed=0;cam=0;orbCount=0;bike.y=ground(bike.x)-34;bike.vy=0;bike.angle=0;bike.angular=0;active=true;start.classList.add('hidden');over.classList.add('hidden');hint.style.opacity=1;last=performance.now();requestAnimationFrame(loop);}
+function finish(){active=false;holding=false;document.getElementById('final').textContent='Distance: '+Math.floor(dist)+' m  ·  Orbs: '+orbCount;over.classList.remove('hidden');}
+function circle(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+function draw(){
+ctx.clearRect(0,0,W,H);
+let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#101d35');sky.addColorStop(.58,'#172a43');sky.addColorStop(1,'#24394d');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+for(let i=0;i<32;i++){let x=((i*173-cam*.12)%(W+80)+W+80)%(W+80)-40,y=30+(i*71%(H*.48));circle(x,y,(i%3)+.6,'#b7e9ff66');}
+let ridge=ctx.createLinearGradient(0,H*.42,0,H);ridge.addColorStop(0,'#243b54');ridge.addColorStop(1,'#17283b');ctx.fillStyle=ridge;ctx.beginPath();ctx.moveTo(0,H);for(let x=0;x<=W;x+=8)ctx.lineTo(x,ground(x)-H*.12);ctx.lineTo(W,H);ctx.fill();
+ctx.beginPath();ctx.moveTo(0,H);for(let x=0;x<=W;x+=4)ctx.lineTo(x,ground(x));ctx.lineTo(W,H);ctx.closePath();ctx.fillStyle='#18212e';ctx.fill();
+ctx.beginPath();for(let x=0;x<=W;x+=4){let y=ground(x);x===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.strokeStyle='#6ce7df';ctx.lineWidth=4;ctx.stroke();
+ctx.beginPath();for(let x=0;x<=W;x+=5){let y=ground(x)+15;x===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.strokeStyle='#ffffff20';ctx.lineWidth=2;ctx.stroke();
+for(let n=Math.floor(cam/420)-1;n<Math.floor((cam+W)/420)+2;n++){let wx=n*420+250,sx=wx-cam,sy=ground(sx)-48+Math.sin(n*8)*5;circle(sx,sy,9,'#7df7e9');circle(sx,sy,16,'#7df7e922');}
+const x=bike.x,y=bike.y;
+ctx.save();ctx.translate(x,y);ctx.rotate(bike.angle);
+ctx.lineCap='round';ctx.lineJoin='round';
+ctx.strokeStyle='#d9f7ff';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-26,0);ctx.lineTo(-8,-18);ctx.lineTo(18,-3);ctx.lineTo(27,0);ctx.moveTo(-8,-18);ctx.lineTo(7,-24);ctx.stroke();
+circle(-27,0,11,'#08101d');circle(27,0,11,'#08101d');circle(-27,0,5,'#8deee9');circle(27,0,5,'#8deee9');
+ctx.strokeStyle='#ffcb70';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-4,-19);ctx.lineTo(3,-34);ctx.lineTo(15,-28);ctx.stroke();circle(0,-39,7,'#f5f8ff');
+ctx.restore();
+}
+function update(dt){
+const accel=holding?300:0;speed=clamp(speed+(accel-45)*dt,0,420);if(!holding&&speed<15)speed=0;
+cam+=speed*dt;dist+=speed*dt*.045;
+const gy=ground(bike.x)-34;
+if(bike.y<gy){bike.grounded=false;bike.vy+=1250*dt;bike.y+=bike.vy*dt;bike.angular+=(Math.sin(cam*.002)*.08-bike.angular)*dt*2;bike.angle+=bike.angular*dt;}
+else{bike.y=gy;bike.vy=0;bike.grounded=true;let slope=(ground(bike.x+5)-ground(bike.x-5))/10;bike.angle+=(Math.atan(slope)-bike.angle)*Math.min(1,dt*10);bike.angular=0;}
+if(bike.y>H+80)finish();
+if(Math.floor(cam/420)>orbCount){orbCount=Math.floor(cam/420);scoreEl.textContent=String(Math.floor(dist)+orbCount*25).padStart(4,'0');}
+}
+function loop(t){if(!active)return;let dt=Math.min((t-last)/1000,.033);last=t;update(dt);draw();if(active)requestAnimationFrame(loop);}
+function press(e){e.preventDefault();holding=true;if(!active&&start.classList.contains('hidden')&&over.classList.contains('hidden'))return;}
+function release(e){holding=false;}
+canvas.addEventListener('pointerdown',press);addEventListener('pointerup',release);addEventListener('pointercancel',release);addEventListener('blur',release);
+document.getElementById('play').addEventListener('click',startGame);document.getElementById('again').addEventListener('click',startGame);
+draw();
+})();
+</script></body></html>
