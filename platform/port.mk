@@ -8,12 +8,14 @@
 #   PORT_FONT   its own copy of the launcher's font_data.c, if it has one (not in PORT_SRC then)
 #   PORT_CXX    its C++ files (a physics engine...), and PORT_CXXFLAGS their own flags: no exceptions, no RTTI
 #   PORT_ICON   its icon, if not src/icon.png
+#   PORT_SHELL  its web page, if not sdl/shell.html (touch buttons...)
 # then `make port TARGET=sdl` builds build/sdl/<id>. TARGET: sdl (a computer, a Raspberry Pi).
 TARGET ?= sdl
 NP_PLATFORM := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 NP_ROOT := $(NP_PLATFORM)/..
 PORT_OUT = build/$(TARGET)
 PORT_ICON ?= src/icon.png
+PORT_SHELL ?= $(NP_PLATFORM)/sdl/shell.html
 # the font eadk_display_draw_string draws with: the launcher's (a game with its own copy of it names that instead)
 PORT_FONT ?= $(NP_ROOT)/launcher/src/font_data.c
 PORT_COMMON = $(NP_PLATFORM)/common/eadk_text.c $(PORT_FONT) \
@@ -109,10 +111,10 @@ $(PORT_OUT)/data_embed.c: $(PORT_ASM) $(NP_PLATFORM)/embed.py
 	@mkdir -p $(@D)
 	$(Q) python3 $(NP_PLATFORM)/embed.py $@ $(filter -D% -I%,$(PORT_FLAGS)) $(PORT_ASM)
 $(PORT_OUT)/$(PORT_ID).html: $(PORT_DEPS) $(PORT_SRC) $(WEB_DATA) $(PORT_CXX_OBJ) $(wildcard $(NP_PLATFORM)/include/*.h) \
-  $(NP_PLATFORM)/sdl/np_sdl.c $(NP_PLATFORM)/sdl/shell.html
+  $(NP_PLATFORM)/sdl/np_sdl.c $(PORT_SHELL)
 	@mkdir -p $(@D)
 	$(Q) emcc $(PORT_CFLAGS) -g0 -O2 --use-port=sdl3 -sASYNCIFY -sALLOW_MEMORY_GROWTH -sENVIRONMENT=web \
-	  --shell-file $(NP_PLATFORM)/sdl/shell.html \
+	  --shell-file $(PORT_SHELL) \
 	  $(PORT_SRC) $(WEB_DATA) $(PORT_CXX_OBJ) $(NP_PLATFORM)/sdl/np_sdl.c $(PORT_COMMON) \
 	  $(if $(PORT_CXX),$(NP_PLATFORM)/common/np_cxx_rt.c) -o $@
 	@echo "WEB     $@"
