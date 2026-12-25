@@ -1,0 +1,54 @@
+name: Build Rider web
+
+# Builds Rider for the browser and commits it to games/rider/site, which Cloudflare Workers serves (wrangler.toml).
+# (A push made with GITHUB_TOKEN starts no workflow again, but Cloudflare still deploys it.)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-rider-web
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build
+        # PORT_OUT is relative to games/rider (make -C); build/ is ignored by git, so object files stay out of the site
+        run: make -C games/rider port TARGET=web PORT_OUT=build/web
+
+      - name: Put the files in the site
+        run: |
+          out=games/rider/build/web
+          site=games/rider/site
+          rm -rf "$site"
+          mkdir -p "$site"
+          cp "$out/rider.html" "$site/index.html"
+          cp "$out/rider.js" "$out/rider.wasm" "$site/"
+          if [ -f "$out/rider.data" ]; then cp "$out/rider.data" "$site/"; fi
+          sed -i 's|<title>NumPlay</title>|<title>Rider</title>|' "$site/index.html"
+          printf '/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n' > "$site/_headers"
+
+      - name: Commit and push
+        run: |
+          git add -A games/rider/site
+          if git diff --cached --quiet; then echo "The site is up to date"; exit 0; fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Build Rider web from $GITHUB_SHA"
+          git pull --rebase origin main
+          git push origin HEAD:main
